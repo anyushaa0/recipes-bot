@@ -5,6 +5,7 @@ import random
 import sqlite3
 from pathlib import Path
 
+from aiohttp import web
 from aiogram import Bot, Dispatcher, F, Router
 from aiogram.filters import Command, CommandStart
 from aiogram.fsm.context import FSMContext
@@ -25,8 +26,7 @@ load_dotenv()
 BOT_TOKEN = os.getenv("BOT_TOKEN", "").strip()
 if not BOT_TOKEN:
     raise ValueError(
-        "Не найден BOT_TOKEN. Создай файл .env рядом со скриптом и добавь строку:\n"
-        "BOT_TOKEN=твой_токен_от_BotFather"
+        "Не найден BOT_TOKEN. Добавь BOT_TOKEN в .env или в переменные окружения хостинга."
     )
 
 # Твой Telegram ID (можно узнать в боте @userinfobot).
@@ -38,7 +38,12 @@ ADMIN_IDS = {
     if x.strip().isdigit()
 }
 
+# Если указан DATABASE_URL (PostgreSQL, например Supabase) — храним рецепты в облачной базе.
+# Если не указан — используем локальный файл SQLite (recipes.db).
+DATABASE_URL = os.getenv("DATABASE_URL", "").strip()
 DB_PATH = Path(os.getenv("DB_PATH", "recipes.db"))
+PORT = int(os.getenv("PORT", "0"))  # Render сам передаёт PORT для Web Service
+
 PAGE_SIZE = 10
 PHOTO_CAPTION_LIMIT = 1024
 
@@ -50,9 +55,12 @@ logger = logging.getLogger(__name__)
 
 router = Router()
 
+# Глобальный пул подключений PostgreSQL (если используется DATABASE_URL)
+pg_pool = None
+
 
 # ---------------------------------------------------------------------------
-# База данных (SQLite)
+# База данных: PostgreSQL (Supabase / облако) или SQLite (локально)
 # ---------------------------------------------------------------------------
 
 def normalize_text(text: str) -> str:
@@ -60,7 +68,34 @@ def normalize_text(text: str) -> str:
     return text.strip().casefold().replace("ё", "е")
 
 
-def init_db() -> None:
+async def init_db() -> None:
+    global pg_pool
+    if DATABASE_URL:
+        import asyncpg
+
+        # statement_cache_size=0 нужен для совместимости с пулером Supabase
+        pg_pool = await asyncpg.create_pool(
+            dsn=DATABASE_URL,
+            min_size=1,
+            max_size=5,
+            statement_cache_size=0,
+        )
+        async with pg_pool.acquire() as conn:
+            await conn.execute(
+                """
+                CREATE TABLE IF NOT EXISTS recipes (
+                    id SERIAL PRIMARY KEY,
+                    title TEXT NOT NULL,
+                    title_norm TEXT NOT NULL,
+                    photo_file_id TEXT DEFAULT '',
+                    text_body TEXT DEFAULT '',
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                )
+                """
+            )
+        logger.info("Подключена база PostgreSQL (облачное хранение).")
+        return
+
     with sqlite3.connect(DB_PATH) as conn:
         conn.execute(
             """
@@ -74,29 +109,65 @@ def init_db() -> None:
             )
             """
         )
-        # Мягкое обновление старой базы, если там ещё нет колонки text_body
         columns = {
             row[1] for row in conn.execute("PRAGMA table_info(recipes)").fetchall()
         }
         if "text_body" not in columns:
             conn.execute("ALTER TABLE recipes ADD COLUMN text_body TEXT DEFAULT ''")
         conn.commit()
+    logger.info("Подключена локальная база SQLite: %s", DB_PATH)
 
 
-def db_add_recipe(title: str, photo_file_id: str = "", text_body: str = "") -> int:
+async def close_db() -> None:
+    global pg_pool
+    if pg_pool is not None:
+        await pg_pool.close()
+        pg_pool = None
+
+
+async def db_add_recipe(title: str, photo_file_id: str = "", text_body: str = "") -> int:
+    clean_title = title.strip()
+    norm = normalize_text(clean_title)
+    clean_text = text_body.strip()
+
+    if pg_pool is not None:
+        async with pg_pool.acquire() as conn:
+            row = await conn.fetchrow(
+                """
+                INSERT INTO recipes (title, title_norm, photo_file_id, text_body)
+                VALUES ($1, $2, $3, $4)
+                RETURNING id
+                """,
+                clean_title,
+                norm,
+                photo_file_id,
+                clean_text,
+            )
+            return int(row["id"])
+
     with sqlite3.connect(DB_PATH) as conn:
         cur = conn.execute(
             """
             INSERT INTO recipes (title, title_norm, photo_file_id, text_body)
             VALUES (?, ?, ?, ?)
             """,
-            (title.strip(), normalize_text(title), photo_file_id, text_body.strip()),
+            (clean_title, norm, photo_file_id, clean_text),
         )
         conn.commit()
         return int(cur.lastrowid)
 
 
-def db_get_recipe(recipe_id: int) -> tuple | None:
+async def db_get_recipe(recipe_id: int) -> tuple | None:
+    if pg_pool is not None:
+        async with pg_pool.acquire() as conn:
+            row = await conn.fetchrow(
+                "SELECT id, title, photo_file_id, text_body FROM recipes WHERE id = $1",
+                recipe_id,
+            )
+            if not row:
+                return None
+            return (row["id"], row["title"], row["photo_file_id"] or "", row["text_body"] or "")
+
     with sqlite3.connect(DB_PATH) as conn:
         cur = conn.execute(
             "SELECT id, title, photo_file_id, text_body FROM recipes WHERE id = ?",
@@ -105,13 +176,28 @@ def db_get_recipe(recipe_id: int) -> tuple | None:
         return cur.fetchone()
 
 
-def db_delete_recipe(recipe_id: int) -> None:
+async def db_delete_recipe(recipe_id: int) -> None:
+    if pg_pool is not None:
+        async with pg_pool.acquire() as conn:
+            await conn.execute("DELETE FROM recipes WHERE id = $1", recipe_id)
+        return
+
     with sqlite3.connect(DB_PATH) as conn:
         conn.execute("DELETE FROM recipes WHERE id = ?", (recipe_id,))
         conn.commit()
 
 
-def db_list_recipes() -> list[tuple]:
+async def db_list_recipes() -> list[tuple]:
+    if pg_pool is not None:
+        async with pg_pool.acquire() as conn:
+            rows = await conn.fetch(
+                "SELECT id, title, photo_file_id, text_body FROM recipes ORDER BY title_norm ASC"
+            )
+            return [
+                (r["id"], r["title"], r["photo_file_id"] or "", r["text_body"] or "")
+                for r in rows
+            ]
+
     with sqlite3.connect(DB_PATH) as conn:
         cur = conn.execute(
             "SELECT id, title, photo_file_id, text_body FROM recipes ORDER BY title_norm ASC"
@@ -119,15 +205,14 @@ def db_list_recipes() -> list[tuple]:
         return cur.fetchall()
 
 
-def db_search_recipes(query: str) -> list[tuple]:
+async def db_search_recipes(query: str) -> list[tuple]:
     q = normalize_text(query)
     if not q:
         return []
-    all_rows = db_list_recipes()
+    all_rows = await db_list_recipes()
     exact = [r for r in all_rows if normalize_text(r[1]) == q]
     if exact:
         return exact
-    # Поиск по части названия (например, "сыр" найдёт "Сырники")
     return [r for r in all_rows if q in normalize_text(r[1])]
 
 
@@ -311,7 +396,7 @@ async def receive_photo(message: Message, state: FSMContext) -> None:
     photo_file_id = message.photo[-1].file_id
     caption = (message.caption or "").strip()
 
-    db_add_recipe(title, photo_file_id=photo_file_id, text_body=caption)
+    await db_add_recipe(title, photo_file_id=photo_file_id, text_body=caption)
     await state.clear()
     await message.answer(
         f"Сохранил рецепт «{title}»! Теперь просто напиши его название, и я пришлю его.",
@@ -329,7 +414,7 @@ async def receive_text_recipe(message: Message, state: FSMContext) -> None:
     title = data.get("title", "Без названия")
     text_body = message.text.strip()
 
-    db_add_recipe(title, photo_file_id="", text_body=text_body)
+    await db_add_recipe(title, photo_file_id="", text_body=text_body)
     await state.clear()
     await message.answer(
         f"Сохранил текстовый рецепт «{title}»! Теперь просто напиши его название, и я пришлю его.",
@@ -347,7 +432,7 @@ async def receive_content_invalid(message: Message) -> None:
 @router.message(Command("list"))
 @router.message(F.text == "📋 Все рецепты")
 async def show_all_recipes(message: Message) -> None:
-    rows = db_list_recipes()
+    rows = await db_list_recipes()
     if not rows:
         user_id = message.from_user.id if message.from_user else None
         if is_admin(user_id):
@@ -367,7 +452,7 @@ async def show_all_recipes(message: Message) -> None:
 @router.message(F.text == "🎲 Случайный")
 async def show_random_recipe(message: Message) -> None:
     user_id = message.from_user.id if message.from_user else None
-    rows = db_list_recipes()
+    rows = await db_list_recipes()
     if not rows:
         await message.answer("Пока нет ни одного рецепта.")
         return
@@ -382,7 +467,7 @@ async def search_by_name(message: Message) -> None:
         await message.answer("Не знаю такую команду. Просто напиши название блюда!")
         return
 
-    matches = db_search_recipes(query)
+    matches = await db_search_recipes(query)
     if not matches:
         extra = (
             "\nМожешь добавить его кнопкой «➕ Добавить рецепт»."
@@ -420,7 +505,7 @@ async def cb_noop(callback: CallbackQuery) -> None:
 @router.callback_query(F.data.startswith("page:"))
 async def cb_page(callback: CallbackQuery) -> None:
     page = int(callback.data.split(":", 1)[1])
-    rows = db_list_recipes()
+    rows = await db_list_recipes()
     if callback.message:
         await callback.message.edit_reply_markup(
             reply_markup=recipes_page_keyboard(rows, page=page)
@@ -432,7 +517,7 @@ async def cb_page(callback: CallbackQuery) -> None:
 async def cb_show(callback: CallbackQuery) -> None:
     user_id = callback.from_user.id if callback.from_user else None
     recipe_id = int(callback.data.split(":", 1)[1])
-    row = db_get_recipe(recipe_id)
+    row = await db_get_recipe(recipe_id)
     if not row:
         await callback.answer("Рецепт не найден или уже удалён.", show_alert=True)
         return
@@ -448,7 +533,7 @@ async def cb_ask_delete(callback: CallbackQuery) -> None:
         await callback.answer("Удалять рецепты может только автор бота.", show_alert=True)
         return
     recipe_id = int(callback.data.split(":", 1)[1])
-    row = db_get_recipe(recipe_id)
+    row = await db_get_recipe(recipe_id)
     if not row:
         await callback.answer("Рецепт уже удалён.", show_alert=True)
         return
@@ -469,7 +554,7 @@ async def cb_ask_delete(callback: CallbackQuery) -> None:
 async def cb_keep(callback: CallbackQuery) -> None:
     user_id = callback.from_user.id if callback.from_user else None
     recipe_id = int(callback.data.split(":", 1)[1])
-    row = db_get_recipe(recipe_id)
+    row = await db_get_recipe(recipe_id)
     if callback.message and row:
         await callback.message.edit_reply_markup(
             reply_markup=recipe_actions_keyboard(recipe_id, user_id)
@@ -484,12 +569,12 @@ async def cb_delete(callback: CallbackQuery) -> None:
         await callback.answer("Нет прав на удаление.", show_alert=True)
         return
     recipe_id = int(callback.data.split(":", 1)[1])
-    row = db_get_recipe(recipe_id)
+    row = await db_get_recipe(recipe_id)
     if not row:
         await callback.answer("Рецепт уже удалён.", show_alert=True)
         return
     title = row[1]
-    db_delete_recipe(recipe_id)
+    await db_delete_recipe(recipe_id)
     deleted_text = f"🗑 Рецепт «{title}» удалён."
     if callback.message:
         if callback.message.photo:
@@ -500,22 +585,49 @@ async def cb_delete(callback: CallbackQuery) -> None:
 
 
 # ---------------------------------------------------------------------------
+# Мини веб-сервер для Render Free (чтобы сервис отвечал на healthcheck/пинг)
+# ---------------------------------------------------------------------------
+
+async def health_handler(_request: web.Request) -> web.Response:
+    return web.Response(text="OK: recipe bot is running")
+
+
+async def start_health_server() -> web.AppRunner | None:
+    if PORT <= 0:
+        return None
+    app = web.Application()
+    app.router.add_get("/", health_handler)
+    app.router.add_get("/health", health_handler)
+    runner = web.AppRunner(app)
+    await runner.setup()
+    site = web.TCPSite(runner, host="0.0.0.0", port=PORT)
+    await site.start()
+    logger.info("Health-сервер запущен на порту %s", PORT)
+    return runner
+
+
+# ---------------------------------------------------------------------------
 # Точка входа
 # ---------------------------------------------------------------------------
 
 async def main() -> None:
-    init_db()
+    await init_db()
+    runner = await start_health_server()
     if not ADMIN_IDS:
         logger.warning(
-            "ВНИМАНИЕ: ADMIN_IDS пустой! Никто не сможет добавлять или удалять рецепты. "
-            "Укажи свой Telegram ID в файле .env."
+            "ВНИМАНИЕ: ADMIN_IDS пустой! Никто не сможет добавлять или удалять рецепты."
         )
     bot = Bot(token=BOT_TOKEN)
     dp = Dispatcher(storage=MemoryStorage())
     dp.include_router(router)
-    logger.info("Бот запущен (ADMIN_IDS=%s, DB=%s)", ADMIN_IDS, DB_PATH)
-    await bot.delete_webhook(drop_pending_updates=True)
-    await dp.start_polling(bot)
+    logger.info("Бот запущен (ADMIN_IDS=%s)", ADMIN_IDS)
+    try:
+        await bot.delete_webhook(drop_pending_updates=True)
+        await dp.start_polling(bot)
+    finally:
+        if runner is not None:
+            await runner.cleanup()
+        await close_db()
 
 
 if __name__ == "__main__":
