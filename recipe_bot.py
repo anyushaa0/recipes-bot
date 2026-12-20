@@ -40,6 +40,7 @@ ADMIN_IDS = {
 
 DB_PATH = Path(os.getenv("DB_PATH", "recipes.db"))
 PAGE_SIZE = 10
+PHOTO_CAPTION_LIMIT = 1024
 
 logging.basicConfig(
     level=logging.INFO,
@@ -67,22 +68,29 @@ def init_db() -> None:
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 title TEXT NOT NULL,
                 title_norm TEXT NOT NULL,
-                photo_file_id TEXT NOT NULL,
+                photo_file_id TEXT DEFAULT '',
+                text_body TEXT DEFAULT '',
                 created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
             )
             """
         )
+        # Мягкое обновление старой базы, если там ещё нет колонки text_body
+        columns = {
+            row[1] for row in conn.execute("PRAGMA table_info(recipes)").fetchall()
+        }
+        if "text_body" not in columns:
+            conn.execute("ALTER TABLE recipes ADD COLUMN text_body TEXT DEFAULT ''")
         conn.commit()
 
 
-def db_add_recipe(title: str, photo_file_id: str) -> int:
+def db_add_recipe(title: str, photo_file_id: str = "", text_body: str = "") -> int:
     with sqlite3.connect(DB_PATH) as conn:
         cur = conn.execute(
             """
-            INSERT INTO recipes (title, title_norm, photo_file_id)
-            VALUES (?, ?, ?)
+            INSERT INTO recipes (title, title_norm, photo_file_id, text_body)
+            VALUES (?, ?, ?, ?)
             """,
-            (title.strip(), normalize_text(title), photo_file_id),
+            (title.strip(), normalize_text(title), photo_file_id, text_body.strip()),
         )
         conn.commit()
         return int(cur.lastrowid)
@@ -91,7 +99,7 @@ def db_add_recipe(title: str, photo_file_id: str) -> int:
 def db_get_recipe(recipe_id: int) -> tuple | None:
     with sqlite3.connect(DB_PATH) as conn:
         cur = conn.execute(
-            "SELECT id, title, photo_file_id FROM recipes WHERE id = ?",
+            "SELECT id, title, photo_file_id, text_body FROM recipes WHERE id = ?",
             (recipe_id,),
         )
         return cur.fetchone()
@@ -106,7 +114,7 @@ def db_delete_recipe(recipe_id: int) -> None:
 def db_list_recipes() -> list[tuple]:
     with sqlite3.connect(DB_PATH) as conn:
         cur = conn.execute(
-            "SELECT id, title, photo_file_id FROM recipes ORDER BY title_norm ASC"
+            "SELECT id, title, photo_file_id, text_body FROM recipes ORDER BY title_norm ASC"
         )
         return cur.fetchall()
 
@@ -184,12 +192,26 @@ def recipes_page_keyboard(rows: list[tuple], page: int) -> InlineKeyboardMarkup:
 
 
 async def send_recipe(target: Message, recipe_row: tuple, user_id: int | None) -> None:
-    recipe_id, title, photo_file_id = recipe_row
-    await target.answer_photo(
-        photo=photo_file_id,
-        caption=f"🍽 {title}",
-        reply_markup=recipe_actions_keyboard(recipe_id, user_id),
-    )
+    recipe_id, title, photo_file_id, text_body = recipe_row
+    photo_file_id = (photo_file_id or "").strip()
+    text_body = (text_body or "").strip()
+    markup = recipe_actions_keyboard(recipe_id, user_id)
+
+    header = f"🍽 {title}"
+    full_text = f"{header}\n\n{text_body}" if text_body else header
+
+    if photo_file_id:
+        if len(full_text) <= PHOTO_CAPTION_LIMIT:
+            await target.answer_photo(
+                photo=photo_file_id,
+                caption=full_text,
+                reply_markup=markup,
+            )
+        else:
+            await target.answer_photo(photo=photo_file_id, caption=header)
+            await target.answer(text=text_body, reply_markup=markup)
+    else:
+        await target.answer(text=full_text, reply_markup=markup)
 
 
 # ---------------------------------------------------------------------------
@@ -198,7 +220,7 @@ async def send_recipe(target: Message, recipe_row: tuple, user_id: int | None) -
 
 class AddRecipe(StatesGroup):
     waiting_title = State()
-    waiting_photo = State()
+    waiting_content = State()
 
 
 # ---------------------------------------------------------------------------
@@ -211,15 +233,15 @@ async def cmd_start(message: Message, state: FSMContext) -> None:
     await state.clear()
     if is_admin(user_id):
         text = (
-            "Привет! Это твоя книга рецептов в фото.\n\n"
-            "• Нажми «➕ Добавить рецепт», чтобы загрузить новый.\n"
+            "Привет! Это твоя книга рецептов.\n\n"
+            "• Нажми «➕ Добавить рецепт», чтобы сохранить фото, текст или и то и другое.\n"
             "• Чтобы найти — просто напиши название блюда (или его часть).\n"
             "• Остальные пользователи смогут только искать и смотреть рецепты."
         )
     else:
         text = (
-            "Привет! Это книга рецептов в фото.\n\n"
-            "• Просто напиши название блюда (или его часть), и я пришлю фото рецепта.\n"
+            "Привет! Это книга рецептов.\n\n"
+            "• Просто напиши название блюда (или его часть), и я пришлю рецепт.\n"
             "• Или открой «📋 Все рецепты» / «🎲 Случайный»."
         )
     await message.answer(text, reply_markup=main_keyboard(user_id))
@@ -262,9 +284,13 @@ async def receive_title(message: Message, state: FSMContext) -> None:
         return
 
     await state.update_data(title=title)
-    await state.set_state(AddRecipe.waiting_photo)
+    await state.set_state(AddRecipe.waiting_content)
     await message.answer(
-        f"Отлично, «{title}». Теперь отправь фото рецепта (обычной картинкой, не файлом).",
+        f"Отлично, «{title}».\n\n"
+        "Теперь отправь одно из трёх:\n"
+        "• фото рецепта\n"
+        "• текст рецепта\n"
+        "• фото с текстом в подписи",
         reply_markup=cancel_keyboard(),
     )
 
@@ -274,7 +300,7 @@ async def receive_title_invalid(message: Message) -> None:
     await message.answer("Нужно отправить название блюда текстом.")
 
 
-@router.message(AddRecipe.waiting_photo, F.photo)
+@router.message(AddRecipe.waiting_content, F.photo)
 async def receive_photo(message: Message, state: FSMContext) -> None:
     user_id = message.from_user.id if message.from_user else None
     if not is_admin(user_id):
@@ -283,19 +309,38 @@ async def receive_photo(message: Message, state: FSMContext) -> None:
     data = await state.get_data()
     title = data.get("title", "Без названия")
     photo_file_id = message.photo[-1].file_id
+    caption = (message.caption or "").strip()
 
-    db_add_recipe(title, photo_file_id)
+    db_add_recipe(title, photo_file_id=photo_file_id, text_body=caption)
     await state.clear()
     await message.answer(
-        f"Сохранил рецепт «{title}»! Теперь просто напиши его название, и я пришлю фото.",
+        f"Сохранил рецепт «{title}»! Теперь просто напиши его название, и я пришлю его.",
         reply_markup=main_keyboard(user_id),
     )
 
 
-@router.message(AddRecipe.waiting_photo)
-async def receive_photo_invalid(message: Message) -> None:
+@router.message(AddRecipe.waiting_content, F.text)
+async def receive_text_recipe(message: Message, state: FSMContext) -> None:
+    user_id = message.from_user.id if message.from_user else None
+    if not is_admin(user_id):
+        await state.clear()
+        return
+    data = await state.get_data()
+    title = data.get("title", "Без названия")
+    text_body = message.text.strip()
+
+    db_add_recipe(title, photo_file_id="", text_body=text_body)
+    await state.clear()
     await message.answer(
-        "Отправь именно фото рецепта (не текст и не файл без сжатия). Или нажми «❌ Отмена»."
+        f"Сохранил текстовый рецепт «{title}»! Теперь просто напиши его название, и я пришлю его.",
+        reply_markup=main_keyboard(user_id),
+    )
+
+
+@router.message(AddRecipe.waiting_content)
+async def receive_content_invalid(message: Message) -> None:
+    await message.answer(
+        "Отправь фото рецепта, напиши его текстом (или фото с подписью). Либо нажми «❌ Отмена»."
     )
 
 
@@ -445,8 +490,12 @@ async def cb_delete(callback: CallbackQuery) -> None:
         return
     title = row[1]
     db_delete_recipe(recipe_id)
+    deleted_text = f"🗑 Рецепт «{title}» удалён."
     if callback.message:
-        await callback.message.edit_caption(caption=f"🗑 Рецепт «{title}» удалён.")
+        if callback.message.photo:
+            await callback.message.edit_caption(caption=deleted_text)
+        else:
+            await callback.message.edit_text(text=deleted_text)
     await callback.answer("Удалено")
 
 
