@@ -48,16 +48,16 @@
     .container {
       max-width: 560px;
       margin: 0 auto;
-      padding: 18px 16px 24px;
+      padding: 10px 14px 24px;
     }
 
     /* Elevated Scandi Header Block with smooth sticky glass search */
     .header-top {
       position: relative;
       text-align: center;
-      padding: 22px 18px 82px;
-      margin-bottom: -72px;
-      border-radius: 26px;
+      padding: 14px 16px 64px;
+      margin-bottom: -58px;
+      border-radius: 22px;
       background: linear-gradient(145deg, rgba(255, 255, 255, 0.86) 0%, rgba(247, 238, 226, 0.76) 100%);
       backdrop-filter: blur(14px);
       -webkit-backdrop-filter: blur(14px);
@@ -93,8 +93,8 @@
       z-index: 2;
       margin: 2px 0 0;
       font-family: "Cormorant Garamond", Georgia, serif;
-      font-size: 38px;
-      font-weight: 600;
+      font-size: 33px;
+      font-weight: 700;
       letter-spacing: -0.01em;
       line-height: 1.05;
       background: linear-gradient(125deg, #2C1E16 0%, #5B3E2F 60%, #8E5A45 100%);
@@ -109,7 +109,7 @@
       align-items: center;
       justify-content: center;
       gap: 10px;
-      margin: 10px auto 8px;
+      margin: 6px auto 6px;
       width: 140px;
       color: rgba(62, 43, 32, 0.38);
     }
@@ -124,8 +124,8 @@
       position: sticky;
       top: 0;
       z-index: 22;
-      padding: 8px 18px 16px;
-      margin-bottom: 14px;
+      padding: 4px 14px 12px;
+      margin-bottom: 12px;
       background: transparent;
       border: none;
       box-shadow: none;
@@ -145,13 +145,13 @@
     }
     .search-box input {
       width: 100%;
-      padding: 13px 18px 13px 44px;
+      padding: 11px 16px 11px 42px;
       border-radius: 999px;
       border: 1px solid rgba(62, 43, 32, 0.1);
       background: rgba(255, 255, 255, 0.96);
       color: var(--text);
       font-family: var(--font-body);
-      font-size: 14.5px;
+      font-size: 14px;
       outline: none;
       box-shadow: 0 4px 14px rgba(62, 43, 32, 0.05);
       transition:
@@ -274,14 +274,16 @@
     .hero-title {
       margin: 0;
       font-family: "Cormorant Garamond", Georgia, serif;
-      font-size: 29px;
-      font-weight: 600;
-      letter-spacing: 0;
-      line-height: 1.08;
+      font-size: 26px;
+      font-weight: 700;
+      letter-spacing: -0.015em;
+      line-height: 1.2;
       color: #FFF;
+      text-shadow: 0 1px 4px rgba(0, 0, 0, 0.35);
+      display: -webkit-box;
+      -webkit-line-clamp: 2;
+      -webkit-box-orient: vertical;
       overflow: hidden;
-      text-overflow: ellipsis;
-      white-space: nowrap;
     }
 
     /* Bento 2-column Recipe Grid */
@@ -322,12 +324,21 @@
       text-transform: uppercase;
       color: var(--sage);
     }
+    .card-top-pill {
+      position: absolute;
+      top: 10px;
+      left: 10px;
+      z-index: 3;
+      max-width: calc(100% - 58px);
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
     .fav-dot {
       position: absolute;
       top: 10px;
       right: 10px;
-      width: 34px;
-      height: 34px;
+      width: 32px;
+      height: 32px;
       border-radius: 50%;
       background: rgba(255, 255, 255, 0.76);
       backdrop-filter: blur(10px);
@@ -357,12 +368,14 @@
     }
     .card-title {
       margin: 0;
+      width: 100%;
       font-family: "Cormorant Garamond", Georgia, serif;
-      font-size: 20px;
-      font-weight: 600;
+      font-size: 18px;
+      font-weight: 700;
       letter-spacing: 0;
-      line-height: 1.1;
+      line-height: 1.12;
       color: #FFF;
+      text-shadow: 0 1px 4px rgba(0, 0, 0, 0.4);
       display: -webkit-box;
       -webkit-line-clamp: 2;
       -webkit-box-orient: vertical;
@@ -1153,16 +1166,19 @@
           img.alt = r.title;
           img.loading = "lazy";
           card.appendChild(img);
-        } else {
-          const mark = document.createElement("div");
-          mark.className = "card-fallback-mark";
-          mark.textContent = r.category || "Рецепт";
-          card.appendChild(mark);
         }
 
         const scrim = document.createElement("div");
         scrim.className = "card-scrim";
         card.appendChild(scrim);
+
+        const pill = document.createElement("span");
+        pill.className = "glass-pill card-top-pill";
+        pill.innerHTML = r.cook_time
+          ? `${CLOCK_SVG} ${r.cook_time}`
+          : (r.category || "Горячее");
+        card.appendChild(pill);
+
         card.appendChild(makeFavButton(r));
 
         const overlay = document.createElement("div");
@@ -1171,15 +1187,6 @@
         title.className = "card-title";
         title.textContent = r.title;
         overlay.appendChild(title);
-
-        if (r.cook_time || r.image_url) {
-          const pill = document.createElement("span");
-          pill.className = "glass-pill";
-          pill.innerHTML = r.cook_time
-            ? `${CLOCK_SVG} ${r.cook_time}`
-            : (r.category || "Горячее");
-          overlay.appendChild(pill);
-        }
 
         card.appendChild(overlay);
         grid.appendChild(card);
