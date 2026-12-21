@@ -1,0 +1,1439 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Кулинарная книга</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;0,700;1,500&family=Inter:wght@400;500;600&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <script src="https://telegram.org/js/telegram-web-app.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <style>
+    :root {
+      --bg: #FAF6F0;
+      --card: #FFFFFF;
+      --pill-bg: #EFE7DC;
+      --text: #3E2B20;
+      --espresso-dark: #2C1E16;
+      --muted: #846E60;
+      --accent: #D98062;
+      --accent-dark: #C26B4E;
+      --sage: #7FA16A;
+      --sage-dark: #4F6B3F;
+      --butter: #F2CF7E;
+      --border: #E6DBD0;
+      --shadow: 0 10px 26px rgba(62, 43, 32, 0.08);
+      --shadow-dock: 0 14px 36px rgba(44, 30, 22, 0.16);
+      --radius: 22px;
+      --font-display: "Manrope", -apple-system, BlinkMacSystemFont, sans-serif;
+      --font-body: "Inter", -apple-system, BlinkMacSystemFont, sans-serif;
+    }
+
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+
+    body {
+      margin: 0;
+      padding: 0 0 112px;
+      font-family: var(--font-body);
+      background:
+        radial-gradient(ellipse 90% 340px at 15% 0%, rgba(242, 207, 126, 0.28) 0%, rgba(250, 246, 240, 0) 65%),
+        radial-gradient(ellipse 85% 320px at 88% 0%, rgba(217, 128, 98, 0.18) 0%, rgba(250, 246, 240, 0) 68%),
+        radial-gradient(ellipse 70% 240px at 50% 6%, rgba(127, 161, 106, 0.14) 0%, rgba(250, 246, 240, 0) 75%),
+        var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+    }
+
+    .container {
+      max-width: 560px;
+      margin: 0 auto;
+      padding: 18px 16px 24px;
+    }
+
+    /* Elevated Scandi Header Block with smooth sticky glass search */
+    .header-top {
+      position: relative;
+      text-align: center;
+      padding: 22px 18px 82px;
+      margin-bottom: -72px;
+      border-radius: 26px;
+      background: linear-gradient(145deg, rgba(255, 255, 255, 0.86) 0%, rgba(247, 238, 226, 0.76) 100%);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 1px solid rgba(255, 255, 255, 0.85);
+      box-shadow: 0 10px 30px rgba(62, 43, 32, 0.06);
+      overflow: hidden;
+      transition: opacity 0.25s ease;
+    }
+    .header-top::before {
+      content: "";
+      position: absolute;
+      width: 140px;
+      height: 140px;
+      top: -55px;
+      right: -35px;
+      border-radius: 50%;
+      background: radial-gradient(circle, rgba(217, 128, 98, 0.22) 0%, transparent 70%);
+      pointer-events: none;
+    }
+    .header-top::after {
+      content: "";
+      position: absolute;
+      width: 120px;
+      height: 120px;
+      bottom: -50px;
+      left: -30px;
+      border-radius: 50%;
+      background: radial-gradient(circle, rgba(127, 161, 106, 0.2) 0%, transparent 70%);
+      pointer-events: none;
+    }
+    .header-top h1 {
+      position: relative;
+      z-index: 2;
+      margin: 2px 0 0;
+      font-family: "Cormorant Garamond", Georgia, serif;
+      font-size: 38px;
+      font-weight: 600;
+      letter-spacing: -0.01em;
+      line-height: 1.05;
+      background: linear-gradient(125deg, #2C1E16 0%, #5B3E2F 60%, #8E5A45 100%);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      background-clip: text;
+    }
+    .header-divider {
+      position: relative;
+      z-index: 2;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      margin: 10px auto 8px;
+      width: 140px;
+      color: rgba(62, 43, 32, 0.38);
+    }
+    .header-divider span {
+      flex: 1;
+      height: 1px;
+      background: linear-gradient(90deg, transparent, rgba(62, 43, 32, 0.24), transparent);
+    }
+
+    /* Sticky Frosted-Glass Search Bar (sits seamlessly over the single card background) */
+    .sticky-search-wrap {
+      position: sticky;
+      top: 0;
+      z-index: 22;
+      padding: 8px 18px 16px;
+      margin-bottom: 14px;
+      background: transparent;
+      border: none;
+      box-shadow: none;
+      transition:
+        padding 0.32s cubic-bezier(0.22, 1, 0.36, 1),
+        transform 0.32s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    .sticky-search-wrap.scrolled {
+      padding: 8px 0 8px;
+      transform: translateY(8px);
+    }
+
+    .search-box {
+      position: relative;
+      z-index: 2;
+      transition: box-shadow 0.32s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    .search-box input {
+      width: 100%;
+      padding: 13px 18px 13px 44px;
+      border-radius: 999px;
+      border: 1px solid rgba(62, 43, 32, 0.1);
+      background: rgba(255, 255, 255, 0.96);
+      color: var(--text);
+      font-family: var(--font-body);
+      font-size: 14.5px;
+      outline: none;
+      box-shadow: 0 4px 14px rgba(62, 43, 32, 0.05);
+      transition:
+        background 0.32s cubic-bezier(0.22, 1, 0.36, 1),
+        border-color 0.32s cubic-bezier(0.22, 1, 0.36, 1),
+        box-shadow 0.32s cubic-bezier(0.22, 1, 0.36, 1),
+        backdrop-filter 0.32s ease;
+    }
+    .sticky-search-wrap.scrolled .search-box input {
+      background: rgba(255, 253, 249, 0.72);
+      backdrop-filter: blur(20px);
+      -webkit-backdrop-filter: blur(20px);
+      border-color: rgba(255, 255, 255, 0.88);
+      box-shadow: 0 10px 30px rgba(44, 30, 22, 0.14);
+    }
+    .search-box input:focus {
+      border-color: var(--sage);
+      box-shadow: 0 6px 18px rgba(127, 161, 106, 0.18);
+    }
+    .search-box input::placeholder { color: var(--muted); }
+    .search-icon {
+      position: absolute;
+      left: 16px;
+      top: 50%;
+      transform: translateY(-50%);
+      color: var(--text);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      pointer-events: none;
+      z-index: 3;
+    }
+
+    /* Scandi-Minimalist Text-Only Category Chips */
+    .chips {
+      display: flex;
+      gap: 8px;
+      overflow-x: auto;
+      padding: 2px 2px 14px;
+      scrollbar-width: none;
+    }
+    .chips::-webkit-scrollbar { display: none; }
+    .chip {
+      border: 1px solid rgba(62, 43, 32, 0.08);
+      background: rgba(255, 255, 255, 0.72);
+      color: var(--text);
+      padding: 8px 16px;
+      border-radius: 999px;
+      font-family: var(--font-body);
+      font-size: 13px;
+      font-weight: 500;
+      white-space: nowrap;
+      cursor: pointer;
+      transition: all 0.18s;
+    }
+    .chip.active {
+      background: linear-gradient(135deg, #4A3528 0%, #2C1E16 100%);
+      border-color: transparent;
+      color: #FFFDF9;
+      font-weight: 600;
+      box-shadow: 0 6px 16px rgba(44, 30, 22, 0.22);
+    }
+
+    /* Bento Hero Card ("Блюдо дня") */
+    .hero-card {
+      position: relative;
+      width: 100%;
+      height: 215px;
+      border-radius: 26px;
+      overflow: hidden;
+      margin-bottom: 14px;
+      cursor: pointer;
+      background: linear-gradient(135deg, #F0E3D3, #E3D0B9);
+      box-shadow: var(--shadow);
+      transition: transform 0.15s;
+    }
+    .hero-card:active { transform: scale(0.985); }
+    .hero-card img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+    }
+    .card-scrim {
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(
+        to top,
+        rgba(28, 18, 12, 0.92) 0%,
+        rgba(28, 18, 12, 0.48) 46%,
+        rgba(28, 18, 12, 0.08) 76%,
+        rgba(28, 18, 12, 0.0) 100%
+      );
+      pointer-events: none;
+    }
+    .hero-overlay {
+      position: absolute;
+      left: 16px;
+      right: 16px;
+      bottom: 15px;
+      display: flex;
+      align-items: flex-end;
+      justify-content: space-between;
+      gap: 12px;
+      z-index: 2;
+    }
+    .hero-left { min-width: 0; }
+    .hero-badge {
+      display: inline-block;
+      background: linear-gradient(135deg, #F5DA92, #E9BE62);
+      color: var(--espresso-dark);
+      padding: 4px 11px;
+      border-radius: 999px;
+      font-family: var(--font-body);
+      font-size: 11px;
+      font-weight: 600;
+      margin-bottom: 7px;
+      letter-spacing: 0.02em;
+    }
+    .hero-title {
+      margin: 0;
+      font-family: "Cormorant Garamond", Georgia, serif;
+      font-size: 29px;
+      font-weight: 600;
+      letter-spacing: 0;
+      line-height: 1.08;
+      color: #FFF;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    /* Bento 2-column Recipe Grid */
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 12px;
+    }
+    .card {
+      position: relative;
+      border-radius: var(--radius);
+      overflow: hidden;
+      aspect-ratio: 4 / 4.2;
+      background: linear-gradient(135deg, #F3E9DC, #E7D8C5);
+      box-shadow: var(--shadow);
+      cursor: pointer;
+      transition: transform 0.14s;
+    }
+    .card:active { transform: scale(0.97); }
+    .card img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+    }
+    .card.no-photo {
+      background: linear-gradient(155deg, #FFFFFF 0%, #F5ECE0 100%);
+      border: 1px solid var(--border);
+    }
+    .card.no-photo .card-scrim { display: none; }
+    .card-fallback-mark {
+      position: absolute;
+      top: 16px;
+      left: 16px;
+      font-size: 11px;
+      font-weight: 600;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      color: var(--sage);
+    }
+    .fav-dot {
+      position: absolute;
+      top: 10px;
+      right: 10px;
+      width: 34px;
+      height: 34px;
+      border-radius: 50%;
+      background: rgba(255, 255, 255, 0.76);
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+      border: 1px solid rgba(255, 255, 255, 0.6);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: var(--text);
+      cursor: pointer;
+      z-index: 3;
+      transition: transform 0.12s;
+    }
+    .fav-dot.active { color: var(--accent); }
+    .fav-dot:active { transform: scale(0.9); }
+
+    .card-overlay {
+      position: absolute;
+      left: 12px;
+      right: 12px;
+      bottom: 12px;
+      z-index: 2;
+      display: flex;
+      flex-direction: column;
+      align-items: flex-start;
+      gap: 6px;
+    }
+    .card-title {
+      margin: 0;
+      font-family: "Cormorant Garamond", Georgia, serif;
+      font-size: 20px;
+      font-weight: 600;
+      letter-spacing: 0;
+      line-height: 1.1;
+      color: #FFF;
+      display: -webkit-box;
+      -webkit-line-clamp: 2;
+      -webkit-box-orient: vertical;
+      overflow: hidden;
+    }
+    .card.no-photo .card-title { color: var(--text); }
+
+    .glass-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 4px 9px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.24);
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+      border: 1px solid rgba(255, 255, 255, 0.34);
+      color: #FFF;
+      font-size: 11px;
+      font-weight: 500;
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+    .card.no-photo .glass-pill {
+      background: #E8F0E2;
+      border-color: transparent;
+      color: var(--sage-dark);
+      font-weight: 600;
+    }
+
+    /* Empty & loading state */
+    .state-box {
+      text-align: center;
+      padding: 52px 16px;
+      color: var(--muted);
+      font-size: 15px;
+      font-weight: 500;
+    }
+
+    /* Floating Add Button */
+    .fab {
+      position: fixed;
+      right: 20px;
+      bottom: 98px;
+      width: 56px;
+      height: 56px;
+      border-radius: 50%;
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      background: linear-gradient(145deg, #624738 0%, #3E2B20 58%, #2C1E16 100%);
+      color: #FFFDF9;
+      font-size: 28px;
+      font-weight: 300;
+      line-height: 1;
+      box-shadow: 0 10px 26px rgba(44, 30, 22, 0.34);
+      cursor: pointer;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      z-index: 25;
+      transition: transform 0.14s;
+    }
+    .fab.visible { display: flex; }
+    .fab:active { transform: scale(0.94); }
+
+    /* Floating Frosted-Glass Pill Dock */
+    .dock-wrap {
+      position: fixed;
+      left: 0;
+      right: 0;
+      bottom: 18px;
+      display: flex;
+      justify-content: center;
+      pointer-events: none;
+      z-index: 20;
+    }
+    .bottom-nav {
+      pointer-events: auto;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      padding: 7px 9px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.86);
+      backdrop-filter: blur(18px);
+      -webkit-backdrop-filter: blur(18px);
+      border: 1px solid rgba(255, 255, 255, 0.85);
+      box-shadow: var(--shadow-dock);
+    }
+    .nav-btn {
+      background: transparent;
+      border: none;
+      color: var(--muted);
+      font-family: var(--font-body);
+      font-size: 11.5px;
+      font-weight: 500;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 2px;
+      cursor: pointer;
+      padding: 7px 26px;
+      border-radius: 999px;
+      transition: all 0.18s;
+    }
+    .nav-btn .ico {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      height: 21px;
+    }
+    .nav-btn.active {
+      color: #FFFDF9;
+      background: linear-gradient(135deg, #4A3528 0%, #2C1E16 100%);
+      font-weight: 600;
+      box-shadow: 0 4px 12px rgba(44, 30, 22, 0.22);
+    }
+
+    /* Modals */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(44, 30, 22, 0.45);
+      backdrop-filter: blur(5px);
+      -webkit-backdrop-filter: blur(5px);
+      display: none;
+      align-items: flex-end;
+      justify-content: center;
+      z-index: 50;
+    }
+    .modal-backdrop.open { display: flex; }
+    .modal {
+      width: 100%;
+      max-width: 560px;
+      max-height: 92vh;
+      background: var(--bg);
+      border-radius: 26px 26px 0 0;
+      overflow-y: auto;
+      padding: 20px 18px 32px;
+      animation: slideUp 0.2s ease-out;
+    }
+    @keyframes slideUp {
+      from { transform: translateY(32px); opacity: 0.7; }
+      to { transform: translateY(0); opacity: 1; }
+    }
+    .modal-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 14px;
+    }
+    .modal-header h2 {
+      margin: 0;
+      font-family: "Cormorant Garamond", Georgia, serif;
+      font-size: 28px;
+      font-weight: 600;
+      letter-spacing: 0;
+      line-height: 1.1;
+    }
+    .close-btn {
+      width: 34px;
+      height: 34px;
+      border-radius: 50%;
+      border: 1px solid var(--border);
+      background: var(--card);
+      color: var(--text);
+      font-size: 16px;
+      cursor: pointer;
+      flex-shrink: 0;
+    }
+    .detail-img {
+      width: 100%;
+      border-radius: 18px;
+      margin-bottom: 14px;
+      display: block;
+      max-height: 60vh;
+      object-fit: contain;
+      background: #F2EBE2;
+    }
+    .detail-meta {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      margin-bottom: 14px;
+    }
+    .badge {
+      background: #E8F0E2;
+      color: var(--sage-dark);
+      padding: 5px 12px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 600;
+    }
+
+    /* Section labels in recipe view */
+    .detail-section {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      padding: 14px 15px;
+      margin-bottom: 14px;
+    }
+    .detail-section-title {
+      margin: 0 0 10px;
+      font-family: var(--font-display);
+      font-size: 13px;
+      font-weight: 800;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--muted);
+    }
+    .ing-view-list {
+      list-style: none;
+      margin: 0;
+      padding: 0;
+    }
+    .ing-view-item {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      gap: 12px;
+      padding: 7px 0;
+      border-bottom: 1px dashed rgba(62, 43, 32, 0.12);
+      font-size: 14.5px;
+      cursor: pointer;
+      transition: opacity 0.15s;
+    }
+    .ing-view-item:last-child { border-bottom: none; padding-bottom: 2px; }
+    .ing-view-item.checked {
+      opacity: 0.42;
+      text-decoration: line-through;
+    }
+    .ing-view-amount {
+      font-weight: 600;
+      color: var(--espresso-dark);
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+    .detail-steps {
+      white-space: pre-wrap;
+      line-height: 1.6;
+      font-size: 14.5px;
+      margin: 0;
+    }
+
+    .btn-row { display: flex; gap: 10px; }
+    .btn {
+      flex: 1;
+      padding: 13px 14px;
+      border-radius: 14px;
+      border: 1.5px solid var(--border);
+      background: var(--card);
+      color: var(--text);
+      font-family: var(--font-body);
+      font-size: 14px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .btn-primary {
+      background: linear-gradient(135deg, #4A3528 0%, #2C1E16 100%);
+      border-color: transparent;
+      color: #FFFDF9;
+    }
+    .btn-danger {
+      background: #FFF3F0;
+      border-color: #EBC4BA;
+      color: #B64933;
+    }
+
+    /* Form */
+    .field { margin-bottom: 14px; }
+    .field label {
+      display: block;
+      font-size: 12px;
+      font-weight: 600;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+      margin-bottom: 6px;
+      color: var(--muted);
+    }
+    .field input[type="text"],
+    .field select,
+    .field textarea {
+      width: 100%;
+      padding: 11px 13px;
+      border-radius: 14px;
+      border: 1.5px solid var(--border);
+      background: var(--card);
+      color: var(--text);
+      font-size: 14.5px;
+      font-family: var(--font-body);
+      outline: none;
+    }
+    .field input[type="text"]:focus,
+    .field select:focus,
+    .field textarea:focus { border-color: var(--sage); }
+    .field textarea { min-height: 115px; resize: vertical; }
+    .field input[type="file"] { font-size: 13.5px; color: var(--muted); }
+    .hint { font-size: 12px; color: var(--muted); margin-top: 4px; }
+
+    /* Dynamic Ingredients Builder */
+    .ing-rows {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      margin-bottom: 8px;
+    }
+    .ing-row {
+      display: grid;
+      grid-template-columns: 1fr 108px 36px;
+      gap: 7px;
+      align-items: center;
+    }
+    .ing-row input {
+      width: 100%;
+      padding: 10px 11px;
+      border-radius: 12px;
+      border: 1.5px solid var(--border);
+      background: var(--card);
+      color: var(--text);
+      font-size: 14px;
+      font-family: var(--font-body);
+      outline: none;
+    }
+    .ing-row input:focus { border-color: var(--sage); }
+    .ing-remove {
+      width: 36px;
+      height: 36px;
+      border-radius: 12px;
+      border: 1px solid #EBC4BA;
+      background: #FFF3F0;
+      color: #B64933;
+      font-size: 15px;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .add-ing-btn {
+      width: 100%;
+      padding: 10px 12px;
+      border-radius: 12px;
+      border: 1.5px dashed rgba(127, 161, 106, 0.7);
+      background: rgba(127, 161, 106, 0.08);
+      color: var(--sage-dark);
+      font-family: var(--font-body);
+      font-size: 13.5px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    .error-banner {
+      background: #FFF3F0;
+      border: 1px solid #EBC4BA;
+      color: #9E3E2A;
+      padding: 12px 14px;
+      border-radius: 14px;
+      font-size: 13.5px;
+      margin-bottom: 14px;
+      display: none;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <div id="configBanner" class="error-banner"></div>
+
+    <div class="header-top" id="headerTop">
+      <h1>Кулинарная книга</h1>
+      <div class="header-divider" aria-hidden="true">
+        <span></span>
+        <svg width="10" height="10" viewBox="0 0 12 12" fill="none">
+          <path d="M6 0.8L11.2 6L6 11.2L0.8 6L6 0.8Z" stroke="currentColor" stroke-width="1"/>
+        </svg>
+        <span></span>
+      </div>
+    </div>
+
+    <div class="sticky-search-wrap" id="stickySearch">
+      <div class="search-box">
+        <span class="search-icon">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="11" cy="11" r="7"/>
+            <line x1="20" y1="20" x2="16.2" y2="16.2"/>
+          </svg>
+        </span>
+        <input type="text" id="searchInput" placeholder="Найти блюдо или ингредиент..." />
+      </div>
+    </div>
+
+    <div class="chips" id="categoryChips"></div>
+
+    <div id="contentArea"></div>
+  </div>
+
+  <button class="fab" id="addBtn" title="Добавить рецепт">+</button>
+
+  <div class="dock-wrap">
+    <nav class="bottom-nav">
+      <button class="nav-btn active" data-tab="all" id="tabAll">
+        <span class="ico">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/>
+            <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/>
+            <line x1="9" y1="7" x2="15" y2="7"/>
+            <line x1="9" y1="11" x2="15" y2="11"/>
+          </svg>
+        </span>
+        <span>Рецепты</span>
+      </button>
+      <button class="nav-btn" data-tab="fav" id="tabFav">
+        <span class="ico">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/>
+          </svg>
+        </span>
+        <span>Избранное</span>
+      </button>
+    </nav>
+  </div>
+
+  <!-- Modal: View Recipe -->
+  <div class="modal-backdrop" id="viewModal">
+    <div class="modal">
+      <div class="modal-header">
+        <h2 id="viewTitle"></h2>
+        <button class="close-btn" onclick="closeModal('viewModal')">✕</button>
+      </div>
+      <img id="viewImg" class="detail-img" style="display:none" alt="Фото рецепта" />
+      <div class="detail-meta" id="viewMeta"></div>
+
+      <div class="detail-section" id="viewIngSection" style="display:none">
+        <h3 class="detail-section-title">Ингредиенты</h3>
+        <ul class="ing-view-list" id="viewIngList"></ul>
+      </div>
+
+      <div class="detail-section" id="viewStepsSection" style="display:none">
+        <h3 class="detail-section-title">Приготовление</h3>
+        <p class="detail-steps" id="viewSteps"></p>
+      </div>
+
+      <div class="btn-row">
+        <button class="btn" id="viewFavBtn">В избранное</button>
+      </div>
+      <div class="btn-row" id="adminActionsRow" style="display:none; margin-top: 10px;">
+        <button class="btn" id="viewEditBtn">Изменить</button>
+        <button class="btn btn-danger" id="viewDeleteBtn">Удалить</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: Add / Edit Recipe -->
+  <div class="modal-backdrop" id="addModal">
+    <div class="modal">
+      <div class="modal-header">
+        <h2 id="formModalTitle">Новый рецепт</h2>
+        <button class="close-btn" onclick="closeModal('addModal')">✕</button>
+      </div>
+      <form id="addForm">
+        <div class="field">
+          <label>Название блюда *</label>
+          <input type="text" id="newTitle" required placeholder="Например: Сырники" />
+        </div>
+        <div class="field">
+          <label>Категория</label>
+          <select id="newCategory">
+            <option value="Завтраки">Завтраки</option>
+            <option value="Супы">Супы</option>
+            <option value="Горячее" selected>Горячее</option>
+            <option value="Салаты">Салаты</option>
+            <option value="Выпечка">Выпечка</option>
+            <option value="Десерты">Десерты</option>
+          </select>
+        </div>
+        <div class="field">
+          <label>Время готовки (необязательно)</label>
+          <input type="text" id="newTime" placeholder="Например: 25 мин" />
+        </div>
+        <div class="field">
+          <label>Фото рецепта (необязательно)</label>
+          <input type="file" id="newPhoto" accept="image/*" />
+          <div class="hint" id="photoHint">Можно загрузить только фото, только текст или и то и другое.</div>
+        </div>
+
+        <div class="field">
+          <label>Ингредиенты</label>
+          <div class="ing-rows" id="ingRows"></div>
+          <button type="button" class="add-ing-btn" id="addIngBtn">+ Добавить ингредиент</button>
+        </div>
+
+        <div class="field">
+          <label>Приготовление</label>
+          <textarea id="newSteps" placeholder="Опиши шаги приготовления..."></textarea>
+        </div>
+
+        <div class="btn-row">
+          <button type="button" class="btn" onclick="closeModal('addModal')">Отмена</button>
+          <button type="submit" class="btn btn-primary" id="saveBtn">Сохранить</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <script>
+    // =========================================================================
+    // НАСТРОЙКИ SUPABASE
+    // =========================================================================
+    const SUPABASE_URL = "https://nmaeijtijvymbkzhkoev.supabase.co";
+    const SUPABASE_ANON_KEY = "sb_publishable_9rJ-CjAPJOzg-gmZSk1shA_YeYuhX7I";
+    const STORAGE_BUCKET = "recipe-photos";
+    const ADMIN_IDS = [851156771];
+
+    const CATEGORIES = ["Все", "Завтраки", "Супы", "Горячее", "Салаты", "Выпечка", "Десерты"];
+    const ING_HEADER = "ИНГРЕДИЕНТЫ:";
+    const STEPS_HEADER = "ПРИГОТОВЛЕНИЕ:";
+
+    const CLOCK_SVG = `<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15.5 14"/></svg>`;
+    const HEART_SVG = (filled) => `<svg width="16" height="16" viewBox="0 0 24 24" fill="${filled ? 'currentColor' : 'none'}" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></svg>`;
+
+    const tg = window.Telegram && window.Telegram.WebApp;
+    if (tg) {
+      tg.ready();
+      tg.expand();
+    }
+    const currentUserId = tg?.initDataUnsafe?.user?.id || null;
+    const isLiveSite = window.location.hostname.endsWith("github.io");
+    // В Telegram на github.io — строго по твоему ID; в предпросмотре Canvas — показываем кнопки сразу для теста
+    const isAdmin = isLiveSite
+      ? ADMIN_IDS.includes(Number(currentUserId))
+      : true;
+
+    let supabaseClient = null;
+    let recipes = [];
+    let activeCategory = "Все";
+    let activeTab = "all";
+    let searchQuery = "";
+    let editingRecipeId = null;
+    let editingCurrentImageUrl = "";
+    let favorites = new Set(JSON.parse(localStorage.getItem("fav_recipes") || "[]"));
+
+    function norm(s) {
+      return (s || "").trim().toLowerCase().replaceAll("ё", "е");
+    }
+
+    // Serialize/parse structured ingredients + cooking steps into text_body
+    // (100% backward compatible with existing recipes, zero SQL changes needed!)
+    function serializeRecipeText(ingredients, steps) {
+      const cleanIngs = ingredients
+        .map((i) => ({ name: (i.name || "").trim(), amount: (i.amount || "").trim() }))
+        .filter((i) => i.name || i.amount);
+      const cleanSteps = (steps || "").trim();
+
+      if (!cleanIngs.length) return cleanSteps;
+      const parts = [
+        ING_HEADER,
+        ...cleanIngs.map((i) => (i.amount ? `— ${i.name} | ${i.amount}` : `— ${i.name}`)),
+      ];
+      if (cleanSteps) {
+        parts.push("", STEPS_HEADER, cleanSteps);
+      }
+      return parts.join("\n");
+    }
+
+    function parseRecipeText(raw) {
+      const text = (raw || "").trim();
+      if (!text) return { ingredients: [], steps: "" };
+
+      if (!text.startsWith(ING_HEADER)) {
+        return { ingredients: [], steps: text };
+      }
+
+      const afterHeader = text.slice(ING_HEADER.length);
+      const stepsIdx = afterHeader.indexOf(STEPS_HEADER);
+      const ingBlock = stepsIdx >= 0 ? afterHeader.slice(0, stepsIdx) : afterHeader;
+      const stepsBlock = stepsIdx >= 0 ? afterHeader.slice(stepsIdx + STEPS_HEADER.length) : "";
+
+      const ingredients = ingBlock
+        .split("\n")
+        .map((line) => line.trim())
+        .filter(Boolean)
+        .map((line) => {
+          const clean = line.replace(/^[—\-•*]\s*/, "");
+          const [name, ...rest] = clean.split("|");
+          return {
+            name: (name || "").trim(),
+            amount: rest.join("|").trim(),
+          };
+        })
+        .filter((i) => i.name || i.amount);
+
+      return { ingredients, steps: stepsBlock.trim() };
+    }
+
+    // Dynamic Ingredient Form Rows
+    function addIngredientRow(name = "", amount = "") {
+      const wrap = document.getElementById("ingRows");
+      const row = document.createElement("div");
+      row.className = "ing-row";
+
+      const nameInput = document.createElement("input");
+      nameInput.type = "text";
+      nameInput.placeholder = "Ингредиент";
+      nameInput.className = "ing-name";
+      nameInput.value = name;
+
+      const amountInput = document.createElement("input");
+      amountInput.type = "text";
+      amountInput.placeholder = "Кол-во / г";
+      amountInput.className = "ing-amount";
+      amountInput.value = amount;
+
+      const rmBtn = document.createElement("button");
+      rmBtn.type = "button";
+      rmBtn.className = "ing-remove";
+      rmBtn.textContent = "✕";
+      rmBtn.onclick = () => row.remove();
+
+      row.appendChild(nameInput);
+      row.appendChild(amountInput);
+      row.appendChild(rmBtn);
+      wrap.appendChild(row);
+    }
+
+    function readIngredientRows() {
+      return [...document.querySelectorAll("#ingRows .ing-row")].map((row) => ({
+        name: row.querySelector(".ing-name").value,
+        amount: row.querySelector(".ing-amount").value,
+      }));
+    }
+
+    function resetIngredientRows(list = []) {
+      const wrap = document.getElementById("ingRows");
+      wrap.innerHTML = "";
+      if (list.length) {
+        list.forEach((i) => addIngredientRow(i.name, i.amount));
+      } else {
+        addIngredientRow("", "");
+      }
+    }
+
+    function showBanner(msg) {
+      const el = document.getElementById("configBanner");
+      el.textContent = msg;
+      el.style.display = "block";
+    }
+
+    function saveFavorites() {
+      localStorage.setItem("fav_recipes", JSON.stringify([...favorites]));
+    }
+
+    function openModal(id) {
+      document.getElementById(id).classList.add("open");
+    }
+    function closeModal(id) {
+      document.getElementById(id).classList.remove("open");
+    }
+
+    function renderChips() {
+      const box = document.getElementById("categoryChips");
+      box.innerHTML = "";
+      CATEGORIES.forEach((cat) => {
+        const btn = document.createElement("button");
+        btn.className = "chip" + (activeCategory === cat ? " active" : "");
+        btn.textContent = cat;
+        btn.onclick = () => {
+          activeCategory = cat;
+          renderChips();
+          renderGrid();
+        };
+        box.appendChild(btn);
+      });
+    }
+
+    function getFilteredRecipes() {
+      const q = norm(searchQuery);
+      return recipes.filter((r) => {
+        if (activeTab === "fav" && !favorites.has(r.id)) return false;
+        if (activeCategory !== "Все" && (r.category || "Горячее") !== activeCategory) return false;
+        if (q && !norm(r.title).includes(q) && !norm(r.text_body).includes(q)) return false;
+        return true;
+      });
+    }
+
+    function countWord(n) {
+      const mod10 = n % 10, mod100 = n % 100;
+      if (mod10 === 1 && mod100 !== 11) return `${n} РЕЦЕПТ`;
+      if (mod10 >= 2 && mod10 <= 4 && (mod100 < 10 || mod100 >= 20)) return `${n} РЕЦЕПТА`;
+      return `${n} РЕЦЕПТОВ`;
+    }
+
+    function pickRecipeOfDay(list) {
+      const withPhotos = list.filter((r) => r.image_url);
+      const pool = withPhotos.length ? withPhotos : list;
+      if (!pool.length) return null;
+      const dayNumber = Math.floor(Date.now() / 86400000);
+      return pool[dayNumber % pool.length];
+    }
+
+    function makeFavButton(r) {
+      const isFav = favorites.has(r.id);
+      const btn = document.createElement("button");
+      btn.className = "fav-dot" + (isFav ? " active" : "");
+      btn.innerHTML = HEART_SVG(isFav);
+      btn.onclick = (e) => {
+        e.stopPropagation();
+        if (favorites.has(r.id)) favorites.delete(r.id);
+        else favorites.add(r.id);
+        saveFavorites();
+        renderGrid();
+      };
+      return btn;
+    }
+
+    function renderGrid() {
+      const area = document.getElementById("contentArea");
+
+
+      const list = getFilteredRecipes();
+      if (!list.length) {
+        area.innerHTML = `
+          <div class="state-box">
+            ${activeTab === "fav" ? "В избранном пока пусто" : "Рецептов не найдено"}
+          </div>`;
+        return;
+      }
+
+      area.innerHTML = "";
+
+      let gridItems = list;
+      const showHero = activeTab === "all" && activeCategory === "Все" && !norm(searchQuery) && list.length >= 2;
+      if (showHero) {
+        const heroRecipe = pickRecipeOfDay(list);
+        if (heroRecipe) {
+          const hero = document.createElement("div");
+          hero.className = "hero-card";
+          hero.onclick = () => openRecipe(heroRecipe);
+
+          if (heroRecipe.image_url) {
+            const img = document.createElement("img");
+            img.src = heroRecipe.image_url;
+            img.alt = heroRecipe.title;
+            hero.appendChild(img);
+          }
+          const scrim = document.createElement("div");
+          scrim.className = "card-scrim";
+          hero.appendChild(scrim);
+          hero.appendChild(makeFavButton(heroRecipe));
+
+          const overlay = document.createElement("div");
+          overlay.className = "hero-overlay";
+
+          const left = document.createElement("div");
+          left.className = "hero-left";
+          const badge = document.createElement("span");
+          badge.className = "hero-badge";
+          badge.textContent = "Блюдо дня";
+          const title = document.createElement("h2");
+          title.className = "hero-title";
+          title.textContent = heroRecipe.title;
+          left.appendChild(badge);
+          left.appendChild(title);
+          overlay.appendChild(left);
+
+          const pill = document.createElement("span");
+          pill.className = "glass-pill";
+          pill.innerHTML = heroRecipe.cook_time
+            ? `${CLOCK_SVG} ${heroRecipe.cook_time}`
+            : (heroRecipe.category || "Горячее");
+          overlay.appendChild(pill);
+
+          hero.appendChild(overlay);
+          area.appendChild(hero);
+          gridItems = list.filter((r) => r.id !== heroRecipe.id);
+        }
+      }
+
+      const grid = document.createElement("div");
+      grid.className = "grid";
+
+      gridItems.forEach((r) => {
+        const card = document.createElement("div");
+        card.className = "card" + (r.image_url ? "" : " no-photo");
+        card.onclick = () => openRecipe(r);
+
+        if (r.image_url) {
+          const img = document.createElement("img");
+          img.src = r.image_url;
+          img.alt = r.title;
+          img.loading = "lazy";
+          card.appendChild(img);
+        } else {
+          const mark = document.createElement("div");
+          mark.className = "card-fallback-mark";
+          mark.textContent = r.category || "Рецепт";
+          card.appendChild(mark);
+        }
+
+        const scrim = document.createElement("div");
+        scrim.className = "card-scrim";
+        card.appendChild(scrim);
+        card.appendChild(makeFavButton(r));
+
+        const overlay = document.createElement("div");
+        overlay.className = "card-overlay";
+        const title = document.createElement("p");
+        title.className = "card-title";
+        title.textContent = r.title;
+        overlay.appendChild(title);
+
+        if (r.cook_time || r.image_url) {
+          const pill = document.createElement("span");
+          pill.className = "glass-pill";
+          pill.innerHTML = r.cook_time
+            ? `${CLOCK_SVG} ${r.cook_time}`
+            : (r.category || "Горячее");
+          overlay.appendChild(pill);
+        }
+
+        card.appendChild(overlay);
+        grid.appendChild(card);
+      });
+
+      area.appendChild(grid);
+    }
+
+    function openRecipe(r) {
+      document.getElementById("viewTitle").textContent = r.title;
+
+      const img = document.getElementById("viewImg");
+      if (r.image_url) {
+        img.src = r.image_url;
+        img.style.display = "block";
+      } else {
+        img.style.display = "none";
+      }
+
+      const meta = document.getElementById("viewMeta");
+      meta.innerHTML = "";
+      [r.category || "Горячее", r.cook_time].filter(Boolean).forEach((t) => {
+        const b = document.createElement("span");
+        b.className = "badge";
+        b.textContent = t;
+        meta.appendChild(b);
+      });
+
+      const parsed = parseRecipeText(r.text_body);
+
+      const ingSection = document.getElementById("viewIngSection");
+      const ingList = document.getElementById("viewIngList");
+      ingList.innerHTML = "";
+      if (parsed.ingredients.length) {
+        parsed.ingredients.forEach((item) => {
+          const li = document.createElement("li");
+          li.className = "ing-view-item";
+          li.onclick = () => li.classList.toggle("checked");
+
+          const nameSpan = document.createElement("span");
+          nameSpan.textContent = item.name;
+          li.appendChild(nameSpan);
+
+          if (item.amount) {
+            const amtSpan = document.createElement("span");
+            amtSpan.className = "ing-view-amount";
+            amtSpan.textContent = item.amount;
+            li.appendChild(amtSpan);
+          }
+          ingList.appendChild(li);
+        });
+        ingSection.style.display = "block";
+      } else {
+        ingSection.style.display = "none";
+      }
+
+      const stepsSection = document.getElementById("viewStepsSection");
+      const stepsEl = document.getElementById("viewSteps");
+      if (parsed.steps) {
+        stepsEl.textContent = parsed.steps;
+        stepsSection.style.display = "block";
+      } else {
+        stepsSection.style.display = "none";
+      }
+
+      const favBtn = document.getElementById("viewFavBtn");
+      favBtn.textContent = favorites.has(r.id) ? "Убрать из избранного" : "В избранное";
+      favBtn.onclick = () => {
+        if (favorites.has(r.id)) favorites.delete(r.id);
+        else favorites.add(r.id);
+        saveFavorites();
+        favBtn.textContent = favorites.has(r.id) ? "Убрать из избранного" : "В избранное";
+        renderGrid();
+      };
+
+      const adminRow = document.getElementById("adminActionsRow");
+      adminRow.style.display = isAdmin ? "flex" : "none";
+
+      document.getElementById("viewEditBtn").onclick = () => {
+        editingRecipeId = r.id;
+        editingCurrentImageUrl = r.image_url || "";
+        document.getElementById("formModalTitle").textContent = "Изменить рецепт";
+        document.getElementById("newTitle").value = r.title || "";
+        document.getElementById("newCategory").value = r.category || "Горячее";
+        document.getElementById("newTime").value = r.cook_time || "";
+        document.getElementById("newPhoto").value = "";
+        resetIngredientRows(parsed.ingredients);
+        document.getElementById("newSteps").value = parsed.steps || "";
+        document.getElementById("photoHint").textContent = editingCurrentImageUrl
+          ? "Оставь поле пустым, чтобы сохранить текущее фото, или выбери новое."
+          : "Можно загрузить только фото, только текст или и то и другое.";
+        closeModal("viewModal");
+        openModal("addModal");
+      };
+
+      document.getElementById("viewDeleteBtn").onclick = async () => {
+        if (!confirm(`Удалить рецепт «${r.title}»?`)) return;
+        const { error } = await supabaseClient.from("recipes").delete().eq("id", r.id);
+        if (error) {
+          alert("Ошибка при удалении: " + error.message);
+          return;
+        }
+        favorites.delete(r.id);
+        saveFavorites();
+        closeModal("viewModal");
+        await loadRecipes();
+      };
+
+      openModal("viewModal");
+    }
+
+    async function loadRecipes() {
+      if (!supabaseClient) return;
+      const { data, error } = await supabaseClient
+        .from("recipes")
+        .select("id, title, category, cook_time, image_url, text_body")
+        .order("title_norm", { ascending: true });
+
+      if (error) {
+        showBanner("Ошибка загрузки из Supabase: " + error.message);
+        return;
+      }
+      recipes = data || [];
+      renderGrid();
+    }
+
+    document.getElementById("searchInput").addEventListener("input", (e) => {
+      searchQuery = e.target.value;
+      renderGrid();
+    });
+
+    document.getElementById("addIngBtn").onclick = () => addIngredientRow("", "");
+
+    document.getElementById("tabAll").onclick = () => {
+      activeTab = "all";
+      document.getElementById("tabAll").classList.add("active");
+      document.getElementById("tabFav").classList.remove("active");
+      renderGrid();
+    };
+    document.getElementById("tabFav").onclick = () => {
+      activeTab = "fav";
+      document.getElementById("tabFav").classList.add("active");
+      document.getElementById("tabAll").classList.remove("active");
+      renderGrid();
+    };
+
+    if (isAdmin) {
+      document.getElementById("addBtn").classList.add("visible");
+    }
+    document.getElementById("addBtn").onclick = () => {
+      editingRecipeId = null;
+      editingCurrentImageUrl = "";
+      document.getElementById("addForm").reset();
+      // Плавный переход шапки в парящую стеклянную строку поиска при прокрутке
+    const headerTopEl = document.getElementById("headerTop");
+    const stickySearchEl = document.getElementById("stickySearch");
+    const updateStickyHeader = () => {
+      const y = window.scrollY || document.documentElement.scrollTop;
+      const isScrolled = y > 56;
+      stickySearchEl.classList.toggle("scrolled", isScrolled);
+      const fade = Math.max(0, 1 - y / 78);
+      headerTopEl.style.opacity = fade.toFixed(2);
+    };
+    window.addEventListener("scroll", updateStickyHeader, { passive: true });
+    updateStickyHeader();
+
+    resetIngredientRows([]);
+      document.getElementById("formModalTitle").textContent = "Новый рецепт";
+      document.getElementById("photoHint").textContent = "Можно загрузить только фото, только текст или и то и другое.";
+      openModal("addModal");
+    };
+
+    document.getElementById("addForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      if (!supabaseClient) return;
+
+      const title = document.getElementById("newTitle").value.trim();
+      const category = document.getElementById("newCategory").value;
+      const cook_time = document.getElementById("newTime").value.trim();
+      const ingredients = readIngredientRows();
+      const steps = document.getElementById("newSteps").value.trim();
+      const text_body = serializeRecipeText(ingredients, steps);
+      const file = document.getElementById("newPhoto").files[0];
+
+      if (!title) return;
+      const keepOldPhoto = Boolean(editingRecipeId && editingCurrentImageUrl && !file);
+      if (!file && !keepOldPhoto && !text_body) {
+        alert("Добавь фото, ингредиенты или описание приготовления.");
+        return;
+      }
+
+      const saveBtn = document.getElementById("saveBtn");
+      saveBtn.disabled = true;
+      saveBtn.textContent = "Сохранение...";
+
+      try {
+        let image_url = editingRecipeId ? editingCurrentImageUrl : "";
+        if (file) {
+          const ext = (file.name.split(".").pop() || "jpg").toLowerCase();
+          const path = `${Date.now()}_${Math.random().toString(36).slice(2, 8)}.${ext}`;
+          const { error: uploadErr } = await supabaseClient.storage
+            .from(STORAGE_BUCKET)
+            .upload(path, file, { contentType: file.type || "image/jpeg" });
+          if (uploadErr) throw uploadErr;
+          const { data: pub } = supabaseClient.storage.from(STORAGE_BUCKET).getPublicUrl(path);
+          image_url = pub.publicUrl;
+        }
+
+        const payload = {
+          title,
+          title_norm: norm(title),
+          category,
+          cook_time,
+          image_url,
+          text_body,
+        };
+
+        if (editingRecipeId) {
+          const { error: updateErr } = await supabaseClient
+            .from("recipes")
+            .update(payload)
+            .eq("id", editingRecipeId);
+          if (updateErr) throw updateErr;
+        } else {
+          const { error: insertErr } = await supabaseClient
+            .from("recipes")
+            .insert({ ...payload, photo_file_id: "" });
+          if (insertErr) throw insertErr;
+        }
+
+        editingRecipeId = null;
+        editingCurrentImageUrl = "";
+        document.getElementById("addForm").reset();
+        resetIngredientRows([]);
+        closeModal("addModal");
+        await loadRecipes();
+      } catch (err) {
+        alert("Не удалось сохранить: " + (err.message || err));
+      } finally {
+        saveBtn.disabled = false;
+        saveBtn.textContent = "Сохранить";
+      }
+    });
+
+    ["viewModal", "addModal"].forEach((id) => {
+      document.getElementById(id).addEventListener("click", (e) => {
+        if (e.target.id === id) closeModal(id);
+      });
+    });
+
+    resetIngredientRows([]);
+    renderChips();
+    supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+    loadRecipes();
+  </script>
+</body>
+</html>
