@@ -134,8 +134,8 @@
         transform 0.32s cubic-bezier(0.22, 1, 0.36, 1);
     }
     .sticky-search-wrap.scrolled {
-      padding: 8px 0 8px;
-      transform: translateY(8px);
+      padding: 20px 0 8px;
+      transform: translateY(0);
     }
 
     .search-box {
@@ -415,30 +415,41 @@
       font-weight: 500;
     }
 
-    /* Floating Add Button */
-    .fab {
-      position: fixed;
-      right: 20px;
-      bottom: 98px;
-      width: 56px;
-      height: 56px;
+    /* Center Add Button inside Bottom Dock (admin only, raised) */
+    .nav-add-btn {
+      position: relative;
+      z-index: 2;
+      width: 62px;
+      height: 62px;
       border-radius: 50%;
-      border: 1px solid rgba(255, 255, 255, 0.14);
-      background: linear-gradient(145deg, #624738 0%, #3E2B20 58%, #2C1E16 100%);
+      border: none;
+      background: linear-gradient(145deg, #6B5040 0%, #443025 58%, #2C1E16 100%);
       color: #FFFDF9;
-      font-size: 28px;
-      font-weight: 300;
-      line-height: 1;
-      box-shadow: 0 10px 26px rgba(44, 30, 22, 0.34);
+      box-shadow: 0 10px 24px rgba(44, 30, 22, 0.30);
       cursor: pointer;
       display: none;
       align-items: center;
       justify-content: center;
-      z-index: 25;
-      transition: transform 0.14s;
+      flex-shrink: 0;
+      margin: -22px 6px 0;
+      padding: 0;
+      transition: transform 0.14s, box-shadow 0.14s;
     }
-    .fab.visible { display: flex; }
-    .fab:active { transform: scale(0.94); }
+    .nav-add-btn.visible { display: flex; }
+    .nav-add-btn:active {
+      transform: scale(0.93);
+      box-shadow: 0 6px 16px rgba(44, 30, 22, 0.28);
+    }
+    .bottom-nav.has-add {
+      align-items: flex-end;
+      gap: 2px;
+      padding: 7px 8px;
+    }
+    .bottom-nav.has-add .nav-btn {
+      width: 108px;
+      padding: 7px 10px;
+      justify-content: center;
+    }
 
     /* Floating Frosted-Glass Pill Dock */
     .dock-wrap {
@@ -458,11 +469,11 @@
       gap: 6px;
       padding: 7px 9px;
       border-radius: 999px;
-      background: rgba(255, 255, 255, 0.86);
-      backdrop-filter: blur(18px);
-      -webkit-backdrop-filter: blur(18px);
-      border: 1px solid rgba(255, 255, 255, 0.85);
-      box-shadow: var(--shadow-dock);
+      background: rgba(255, 253, 249, 0.62);
+      backdrop-filter: blur(22px) saturate(150%);
+      -webkit-backdrop-filter: blur(22px) saturate(150%);
+      border: 1px solid rgba(255, 255, 255, 0.78);
+      box-shadow: 0 12px 32px rgba(44, 30, 22, 0.14), inset 0 1px 0 rgba(255, 255, 255, 0.65);
     }
     .nav-btn {
       background: transparent;
@@ -780,10 +791,8 @@
     <div id="contentArea"></div>
   </div>
 
-  <button class="fab" id="addBtn" title="Добавить рецепт">+</button>
-
   <div class="dock-wrap">
-    <nav class="bottom-nav">
+    <nav class="bottom-nav" id="bottomNav">
       <button class="nav-btn active" data-tab="all" id="tabAll">
         <span class="ico">
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
@@ -794,6 +803,12 @@
           </svg>
         </span>
         <span>Рецепты</span>
+      </button>
+      <button class="nav-add-btn" id="addBtn" title="Добавить рецепт" aria-label="Добавить рецепт">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+          <line x1="12" y1="5" x2="12" y2="19"/>
+          <line x1="5" y1="12" x2="19" y2="12"/>
+        </svg>
       </button>
       <button class="nav-btn" data-tab="fav" id="tabFav">
         <span class="ico">
@@ -1296,14 +1311,7 @@
       renderGrid();
     };
 
-    if (isAdmin) {
-      document.getElementById("addBtn").classList.add("visible");
-    }
-    document.getElementById("addBtn").onclick = () => {
-      editingRecipeId = null;
-      editingCurrentImageUrl = "";
-      document.getElementById("addForm").reset();
-      // Плавный переход шапки в парящую стеклянную строку поиска при прокрутке
+    // Плавный переход шапки в парящую стеклянную строку поиска при прокрутке
     const headerTopEl = document.getElementById("headerTop");
     const stickySearchEl = document.getElementById("stickySearch");
     const updateStickyHeader = () => {
@@ -1316,7 +1324,15 @@
     window.addEventListener("scroll", updateStickyHeader, { passive: true });
     updateStickyHeader();
 
-    resetIngredientRows([]);
+    if (isAdmin) {
+      document.getElementById("addBtn").classList.add("visible");
+      document.getElementById("bottomNav").classList.add("has-add");
+    }
+    document.getElementById("addBtn").onclick = () => {
+      editingRecipeId = null;
+      editingCurrentImageUrl = "";
+      document.getElementById("addForm").reset();
+      resetIngredientRows([]);
       document.getElementById("formModalTitle").textContent = "Новый рецепт";
       document.getElementById("photoHint").textContent = "Можно загрузить только фото, только текст или и то и другое.";
       openModal("addModal");
